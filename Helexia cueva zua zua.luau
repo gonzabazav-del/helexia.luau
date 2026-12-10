@@ -17,33 +17,18 @@ local function getSafeGuiParent()
 	end
 
 	local okCG = pcall(function()
-		return CoreGui:FindFirstChild("RobloxGui") or CoreGui
+		local f = Instance.new("Folder")
+		f.Name = "DeltaGuiTest"
+		f.Parent = CoreGui
+		f:Destroy()
 	end)
 	if okCG and CoreGui then
-		local testOk = pcall(function()
-			local f = Instance.new("Folder")
-			f.Name = "DeltaGuiTest"
-			f.Parent = CoreGui
-			f:Destroy()
-		end)
-		if testOk then
-			return CoreGui
-		end
+		return CoreGui
 	end
 
 	if LocalPlayer then
-		local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-		if pg then
-			return pg
-		end
-		local okWait, waited = pcall(function()
-			return LocalPlayer:WaitForChild("PlayerGui", 10)
-		end)
-		if okWait and waited then
-			return waited
-		end
+		return LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	end
-
 	return nil
 end
 
@@ -106,13 +91,6 @@ local existingGui = guiParent:FindFirstChild("PolotMenuGui")
 if existingGui then
 	pcall(function() existingGui:Destroy() end)
 end
-if LocalPlayer then
-	local oldPg = LocalPlayer:FindFirstChild("PlayerGui")
-	local oldInPg = oldPg and oldPg:FindFirstChild("PolotMenuGui")
-	if oldInPg then
-		pcall(function() oldInPg:Destroy() end)
-	end
-end
 
 -- ==================== NOMBRE DEL JUEGO Y FPS ====================
 local currentGameName = "Juego"
@@ -136,7 +114,7 @@ local lastModuleLookup = 0
 
 local function getGameModules()
 	local now = os.clock()
-	if cachedTM and cachedTW and (now - lastModuleLookup < 2.0) then
+	if cachedTM and cachedTW and (now - lastModuleLookup < 4.0) then
 		return cachedTM, cachedTW
 	end
 	lastModuleLookup = now
@@ -232,7 +210,7 @@ end
 local function playShootFullAnim(char)
 	if animBusy or not char then return end
 	animBusy = true
-	task.delay(0.34, function()
+	task.delay(0.32, function()
 		animBusy = false
 	end)
 
@@ -261,7 +239,7 @@ local function playShootFullAnim(char)
 				tw.TweenWeld("Left Arm", armWindupLeftCF, armFollowLeftCF, Out, Quad, 0.06)
 			end)
 
-			task.delay(0.16, function()
+			task.delay(0.15, function()
 				resetShootWelds(tm, tw, useRight, useRight and v6 or v8)
 			end)
 		end)
@@ -272,21 +250,16 @@ local function playShootFullAnim(char)
 	local hip = torso and torso:FindFirstChild("Right Hip")
 	if hip and hip:IsA("Motor6D") then
 		local origC0 = hip.C0
-		local t1 = TweenService:Create(hip, TweenInfo.new(0.06, Quad, Out), {
-			C0 = origC0 * CFrame.Angles(-1.1, 0, 0.25),
-		})
-		local t2 = TweenService:Create(hip, TweenInfo.new(0.1, Quad, Out), {
-			C0 = origC0 * CFrame.Angles(0.9, 0, -0.2),
-		})
-		local t3 = TweenService:Create(hip, TweenInfo.new(0.08, Quad, InOut), {
-			C0 = origC0,
-		})
-		t1:Play()
-		t1.Completed:Connect(function()
-			t2:Play()
-			t2.Completed:Connect(function()
-				t3:Play()
-			end)
+		hip.C0 = origC0 * CFrame.Angles(-1.0, 0, 0.22)
+		task.delay(0.08, function()
+			if hip.Parent then
+				hip.C0 = origC0 * CFrame.Angles(0.85, 0, -0.18)
+			end
+		end)
+		task.delay(0.18, function()
+			if hip.Parent then
+				hip.C0 = origC0
+			end
 		end)
 	end
 end
@@ -303,12 +276,12 @@ local function startFakeShotWindup()
 	if tw and type(tw.TweenWeld) == "function" then
 		pcall(function()
 			if fakeShotFootIsRight then
-				tw.TweenWeld("Right Leg", CFrame.new(0.5, -2, 0), v5, Out, Quad, 0.1)
+				tw.TweenWeld("Right Leg", CFrame.new(0.5, -2, 0), v5, Out, Quad, 0.09)
 			else
-				tw.TweenWeld("Left Leg", CFrame.new(-0.5, -2, 0), v7, Out, Quad, 0.1)
+				tw.TweenWeld("Left Leg", CFrame.new(-0.5, -2, 0), v7, Out, Quad, 0.09)
 			end
-			tw.TweenWeld("Right Arm", CFrame.new(1.5, 0, 0), armWindupRightCF, Out, Quad, 0.1)
-			tw.TweenWeld("Left Arm", CFrame.new(-1.5, 0, 0), armWindupLeftCF, Out, Quad, 0.1)
+			tw.TweenWeld("Right Arm", CFrame.new(1.5, 0, 0), armWindupRightCF, Out, Quad, 0.09)
+			tw.TweenWeld("Left Arm", CFrame.new(-1.5, 0, 0), armWindupLeftCF, Out, Quad, 0.09)
 		end)
 	end
 end
@@ -338,7 +311,7 @@ local function releaseFakeShotKick()
 			tw.TweenWeld("Left Arm", armWindupLeftCF, armFollowLeftCF, Out, Quad, 0.06)
 		end)
 
-		task.delay(0.16, function()
+		task.delay(0.15, function()
 			resetShootWelds(tm, tw, useRight, kickCF)
 			animBusy = false
 		end)
@@ -347,7 +320,7 @@ local function releaseFakeShotKick()
 	end
 end
 
--- ==================== BALONES TPS EN TODO EL MAPA ====================
+-- ==================== BALONES TPS LIGEROS ====================
 local cachedTPSBalls = {}
 local lastBallScan = 0
 
@@ -360,9 +333,45 @@ local function isValidTPSBallPart(obj)
 	return false
 end
 
+local function scanBallsFast()
+	local balls = {}
+	local idx = 0
+
+	for _, child in ipairs(workspace:GetChildren()) do
+		if isValidTPSBallPart(child) then
+			idx += 1
+			balls[idx] = child
+		elseif child:IsA("Folder") or child:IsA("Model") then
+			for _, sub in ipairs(child:GetChildren()) do
+				if isValidTPSBallPart(sub) then
+					idx += 1
+					balls[idx] = sub
+				elseif sub:IsA("BasePart") and isValidTPSBallPart(sub) then
+					idx += 1
+					balls[idx] = sub
+				end
+			end
+		end
+	end
+
+	if idx == 0 then
+		pcall(function()
+			for _, desc in ipairs(workspace:GetDescendants()) do
+				if isValidTPSBallPart(desc) then
+					idx += 1
+					balls[idx] = desc
+					if idx >= 12 then break end
+				end
+			end
+		end)
+	end
+
+	return balls
+end
+
 local function getAllTPSBalls()
 	local now = os.clock()
-	if now - lastBallScan < 0.6 then
+	if now - lastBallScan < 2.2 then
 		local valid = {}
 		local idx = 0
 		for _, b in ipairs(cachedTPSBalls) do
@@ -371,24 +380,21 @@ local function getAllTPSBalls()
 				valid[idx] = b
 			end
 		end
-		cachedTPSBalls = valid
-		return cachedTPSBalls
+		if idx > 0 then
+			cachedTPSBalls = valid
+			return cachedTPSBalls
+		end
 	end
 	lastBallScan = now
-
-	local balls = {}
-	local idx = 0
-	pcall(function()
-		for _, desc in ipairs(workspace:GetDescendants()) do
-			if isValidTPSBallPart(desc) then
-				idx += 1
-				balls[idx] = desc
-			end
-		end
-	end)
-	cachedTPSBalls = balls
+	cachedTPSBalls = scanBallsFast()
 	return cachedTPSBalls
 end
+
+workspace.DescendantAdded:Connect(function(desc)
+	if isValidTPSBallPart(desc) then
+		table.insert(cachedTPSBalls, desc)
+	end
+end)
 
 local function getClosestTPSBall(fromPos)
 	if not fromPos then return nil end
@@ -418,16 +424,12 @@ local function destroyReachRing()
 		reachRingPart:Destroy()
 	end
 	reachRingPart = nil
-	for _, c in ipairs(reachRingFolder:GetChildren()) do
-		c:Destroy()
-	end
 end
 
 local function ensureReachRing()
 	if reachRingPart and reachRingPart.Parent then
 		return reachRingPart
 	end
-	destroyReachRing()
 	local p = Instance.new("Part")
 	p.Name = "FlatReachCircle"
 	p.Shape = Enum.PartType.Cylinder
@@ -624,11 +626,11 @@ end
 local function updateCameraFOVAndFollow(root)
 	local cam = workspace.CurrentCamera
 	if not cam then return end
-	pcall(function()
-		if math.abs(cam.FieldOfView - fovVal) > 0.1 then
+	if math.abs(cam.FieldOfView - fovVal) > 0.2 then
+		pcall(function()
 			cam.FieldOfView = fovVal
-		end
-	end)
+		end)
+	end
 
 	if followBallCamEnabled and root then
 		local ball = getClosestTPSBall(root.Position)
@@ -694,48 +696,39 @@ local function applyCharacterVisibility(makeInvisible)
 	end
 end
 
-task.defer(function()
-	local cam = workspace.CurrentCamera
-	if cam then
-		pcall(function()
-			cam.FieldOfView = fovVal
-		end)
-	end
-	if LocalPlayer and LocalPlayer.Character then
-		local _, root = getCharacterBodyParts()
-		if root and showReachRing then
-			updateReachRing(root)
-		end
-	end
-end)
-
 if LocalPlayer then
 	LocalPlayer.CharacterAdded:Connect(function(newChar)
 		fakeShotHolding = false
 		animBusy = false
 		cachedTM = nil
 		cachedTW = nil
-		task.wait(0.2)
-		if invisibleActive then
-			applyCharacterVisibility(true)
-		end
-		local root = newChar:FindFirstChild("HumanoidRootPart")
-		if root and showReachRing then
-			updateReachRing(root)
-		end
+		task.delay(0.25, function()
+			if invisibleActive then
+				applyCharacterVisibility(true)
+			end
+			local root = newChar:FindFirstChild("HumanoidRootPart")
+			if root and showReachRing then
+				updateReachRing(root)
+			end
+		end)
 	end)
 end
 
 local lastTripTick = 0
 local lastMoveSync = 0
 local lastRingTick = 0
+local lastFpsTick = 0
 local headerMetaLabel = nil
 
 RunService.RenderStepped:Connect(function(dt)
 	fpsFrameCount += 1
 	fpsElapsed += dt
-	if fpsElapsed >= 0.45 then
-		realFps = math.clamp(math.floor((fpsFrameCount / fpsElapsed) + 0.5), 1, 999)
+	local now = os.clock()
+	if now - lastFpsTick >= 0.65 then
+		lastFpsTick = now
+		if fpsElapsed > 0 then
+			realFps = math.clamp(math.floor((fpsFrameCount / fpsElapsed) + 0.5), 1, 999)
+		end
 		fpsFrameCount = 0
 		fpsElapsed = 0
 		if headerMetaLabel and headerMetaLabel.Parent then
@@ -744,21 +737,23 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 
 	local _, root = getCharacterBodyParts()
-	updateCameraFOVAndFollow(root)
+	if followBallCamEnabled or math.abs((workspace.CurrentCamera and workspace.CurrentCamera.FieldOfView or fovVal) - fovVal) > 0.2 then
+		updateCameraFOVAndFollow(root)
+	end
 end)
 
 RunService.Heartbeat:Connect(function()
 	local char, root, humanoid, head, bodyParts = getCharacterBodyParts()
 	local now = os.clock()
 
-	if showReachRing and (now - lastRingTick >= 0.03) then
+	if showReachRing and (now - lastRingTick >= 0.05) then
 		lastRingTick = now
 		updateReachRing(root)
 	elseif not showReachRing and reachRingPart then
 		destroyReachRing()
 	end
 
-	if humanoid and (now - lastMoveSync >= 0.2) then
+	if humanoid and (now - lastMoveSync >= 0.35) then
 		lastMoveSync = now
 		pcall(function()
 			if humanoid.WalkSpeed ~= walkSpeedVal then
@@ -797,14 +792,12 @@ RunService.Heartbeat:Connect(function()
 					executeAutoPassOnce(char, root, bodyParts, ball)
 				end
 			end
-		else
-			if prevInside then
-				wasBallInsideReach[ball] = false
-			end
+		elseif prevInside then
+			wasBallInsideReach[ball] = false
 		end
 	end
 
-	if now - lastTripTick >= 0.55 then
+	if now - lastTripTick >= 0.7 then
 		for _, plr in ipairs(Players:GetPlayers()) do
 			if plr ~= LocalPlayer and plr.Character then
 				local otherRoot = plr.Character:FindFirstChild("HumanoidRootPart")
@@ -951,10 +944,11 @@ end
 Players.PlayerAdded:Connect(function(plr)
 	if plr ~= LocalPlayer then
 		plr.CharacterAdded:Connect(function()
-			task.wait(0.15)
-			if hideOtherPlayersLagActive then
-				setSingleOtherPlayerHidden(plr, true)
-			end
+			task.delay(0.2, function()
+				if hideOtherPlayersLagActive then
+					setSingleOtherPlayerHidden(plr, true)
+				end
+			end)
 		end)
 	end
 	if visualPlayersEnabled then
@@ -972,10 +966,11 @@ end)
 for _, plr in ipairs(Players:GetPlayers()) do
 	if plr ~= LocalPlayer then
 		plr.CharacterAdded:Connect(function()
-			task.wait(0.15)
-			if hideOtherPlayersLagActive then
-				setSingleOtherPlayerHidden(plr, true)
-			end
+			task.delay(0.2, function()
+				if hideOtherPlayersLagActive then
+					setSingleOtherPlayerHidden(plr, true)
+				end
+			end)
 		end)
 	end
 end
@@ -2144,7 +2139,7 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
--- ==================== INTRO DE 5 SEGUNDOS ====================
+-- ==================== INTRO LIGERA DE 3.5 SEGUNDOS ====================
 local introCard = Instance.new("Frame")
 introCard.Name = "PolotSpinIntro"
 introCard.Size = UDim2.fromOffset(252, 82)
@@ -2202,37 +2197,12 @@ pcall(function() Instance.new("UICorner", introLine).CornerRadius = UDim.new(1, 
 
 task.spawn(function()
 	pcall(function()
-		TweenService:Create(introCard, TweenInfo.new(0.75, Quad, InOut), {
-			Rotation = 360,
-		}):Play()
-		TweenService:Create(introLine, TweenInfo.new(4.4, Linear), {
+		TweenService:Create(introLine, TweenInfo.new(3.0, Linear), {
 			Size = UDim2.new(0.84, 0, 0, 3),
 		}):Play()
 	end)
 
-	task.wait(4.45)
-
-	pcall(function()
-		local outCard = TweenService:Create(introCard, TweenInfo.new(0.45, Quad, Enum.EasingDirection.In), {
-			BackgroundTransparency = 1,
-		})
-		local outTitle = TweenService:Create(introTitle, TweenInfo.new(0.4, Quad, Enum.EasingDirection.In), {
-			TextTransparency = 1,
-		})
-		local outUpdate = TweenService:Create(introUpdate, TweenInfo.new(0.4, Quad, Enum.EasingDirection.In), {
-			TextTransparency = 1,
-		})
-		local outDesc = TweenService:Create(introDesc, TweenInfo.new(0.4, Quad, Enum.EasingDirection.In), {
-			TextTransparency = 1,
-		})
-		introLine.Visible = false
-
-		outCard:Play()
-		outTitle:Play()
-		outUpdate:Play()
-		outDesc:Play()
-		outCard.Completed:Wait()
-	end)
+	task.wait(3.15)
 
 	pcall(function() introCard:Destroy() end)
 	floatButton.Visible = true
