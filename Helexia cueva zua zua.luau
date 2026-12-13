@@ -4,34 +4,43 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MarketplaceService = game:GetService("MarketplaceService")
-local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
+if not LocalPlayer then
+	Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+	LocalPlayer = Players.LocalPlayer
+end
 
 local function getSafeGuiParent()
 	local okGH, gh = pcall(function()
-		return type(gethui) == "function" and gethui() or nil
+		if type(gethui) == "function" then
+			return gethui()
+		end
+		return nil
 	end)
 	if okGH and typeof(gh) == "Instance" then
 		return gh
 	end
 
 	local okCG, cg = pcall(function()
-		if not CoreGui then return nil end
-		local f = Instance.new("Folder")
-		f.Name = "DeltaGuiTest"
-		f.Parent = CoreGui
-		f:Destroy()
-		return CoreGui
+		local CoreGuiService = game:GetService("CoreGui")
+		local testFolder = Instance.new("Folder")
+		testFolder.Name = "DeltaGuiCheck"
+		testFolder.Parent = CoreGuiService
+		testFolder:Destroy()
+		return CoreGuiService
 	end)
-	if okCG and cg then
+	if okCG and typeof(cg) == "Instance" then
 		return cg
 	end
 
-	if LocalPlayer then
-		return LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	if not playerGui then
+		pcall(function()
+			playerGui = LocalPlayer:WaitForChild("PlayerGui", 5)
+		end)
 	end
-	return nil
+	return playerGui
 end
 
 local guiParent = getSafeGuiParent()
@@ -352,9 +361,6 @@ local function scanBallsFast()
 				if isValidTPSBallPart(sub) then
 					idx += 1
 					balls[idx] = sub
-				elseif sub:IsA("BasePart") and isValidTPSBallPart(sub) then
-					idx += 1
-					balls[idx] = sub
 				end
 			end
 		end
@@ -396,10 +402,12 @@ local function getAllTPSBalls()
 	return cachedTPSBalls
 end
 
-workspace.DescendantAdded:Connect(function(desc)
-	if isValidTPSBallPart(desc) then
-		table.insert(cachedTPSBalls, desc)
-	end
+pcall(function()
+	workspace.DescendantAdded:Connect(function(desc)
+		if isValidTPSBallPart(desc) then
+			table.insert(cachedTPSBalls, desc)
+		end
+	end)
 end)
 
 local function getClosestTPSBall(fromPos)
@@ -746,19 +754,21 @@ local function applyCharacterVisibility(makeInvisible)
 end
 
 if LocalPlayer then
-	LocalPlayer.CharacterAdded:Connect(function(newChar)
-		fakeShotHolding = false
-		animBusy = false
-		cachedTM = nil
-		cachedTW = nil
-		task.delay(0.25, function()
-			if invisibleActive then
-				applyCharacterVisibility(true)
-			end
-			local root = newChar:FindFirstChild("HumanoidRootPart")
-			if root and showReachRing then
-				updateReachRing(root)
-			end
+	pcall(function()
+		LocalPlayer.CharacterAdded:Connect(function(newChar)
+			fakeShotHolding = false
+			animBusy = false
+			cachedTM = nil
+			cachedTW = nil
+			task.delay(0.25, function()
+				if invisibleActive then
+					applyCharacterVisibility(true)
+				end
+				local root = newChar:FindFirstChild("HumanoidRootPart")
+				if root and showReachRing then
+					updateReachRing(root)
+				end
+			end)
 		end)
 	end)
 end
@@ -769,104 +779,108 @@ local lastRingTick = 0
 local lastFpsTick = 0
 local headerMetaLabel = nil
 
-RunService.RenderStepped:Connect(function(dt)
-	fpsFrameCount += 1
-	fpsElapsed += dt
-	local now = os.clock()
-	if now - lastFpsTick >= 0.65 then
-		lastFpsTick = now
-		if fpsElapsed > 0 then
-			realFps = math.clamp(math.floor((fpsFrameCount / fpsElapsed) + 0.5), 1, 999)
+pcall(function()
+	RunService.RenderStepped:Connect(function(dt)
+		fpsFrameCount += 1
+		fpsElapsed += dt
+		local now = os.clock()
+		if now - lastFpsTick >= 0.65 then
+			lastFpsTick = now
+			if fpsElapsed > 0 then
+				realFps = math.clamp(math.floor((fpsFrameCount / fpsElapsed) + 0.5), 1, 999)
+			end
+			fpsFrameCount = 0
+			fpsElapsed = 0
+			if headerMetaLabel and headerMetaLabel.Parent then
+				headerMetaLabel.Text = currentGameName .. " • " .. tostring(realFps) .. " FPS"
+			end
 		end
-		fpsFrameCount = 0
-		fpsElapsed = 0
-		if headerMetaLabel and headerMetaLabel.Parent then
-			headerMetaLabel.Text = currentGameName .. " • " .. tostring(realFps) .. " FPS"
-		end
-	end
 
-	local _, root = getCharacterBodyParts()
-	if followBallCamEnabled or math.abs((workspace.CurrentCamera and workspace.CurrentCamera.FieldOfView or fovVal) - fovVal) > 0.2 then
-		updateCameraFOVAndFollow(root)
-	end
+		local _, root = getCharacterBodyParts()
+		if followBallCamEnabled or math.abs((workspace.CurrentCamera and workspace.CurrentCamera.FieldOfView or fovVal) - fovVal) > 0.2 then
+			updateCameraFOVAndFollow(root)
+		end
+	end)
 end)
 
-RunService.Heartbeat:Connect(function()
-	local char, root, humanoid, head, bodyParts = getCharacterBodyParts()
-	local now = os.clock()
+pcall(function()
+	RunService.Heartbeat:Connect(function()
+		local char, root, humanoid, head, bodyParts = getCharacterBodyParts()
+		local now = os.clock()
 
-	if showReachRing and (now - lastRingTick >= 0.05) then
-		lastRingTick = now
-		updateReachRing(root)
-	elseif not showReachRing and reachRingPart then
-		destroyReachRing()
-	end
-
-	if humanoid and (now - lastMoveSync >= 0.35) then
-		lastMoveSync = now
-		pcall(function()
-			if humanoid.WalkSpeed ~= walkSpeedVal then
-				humanoid.WalkSpeed = walkSpeedVal
-			end
-			if humanoid.UseJumpPower then
-				if humanoid.JumpPower ~= jumpPowerVal then
-					humanoid.JumpPower = jumpPowerVal
-				end
-			else
-				local targetH = math.max(1, jumpPowerVal * 0.25)
-				if math.abs(humanoid.JumpHeight - targetH) > 0.05 then
-					humanoid.JumpHeight = targetH
-				end
-			end
-		end)
-	end
-
-	_G.PolotMenuReach = currentReach
-	if not char or not root or #bodyParts == 0 then return end
-
-	local balls = getAllTPSBalls()
-	for _, ball in ipairs(balls) do
-		local inside = isBallInsideReach(ball, root.Position, currentReach)
-		local prevInside = wasBallInsideReach[ball] == true
-
-		if inside then
-			triggerPartTouches(bodyParts, ball)
-			if autoTimingEnabled and playerHasBall(ball, root.Position) then
-				protectBallFromOtherPlayers(ball, bodyParts)
-			end
-			if not prevInside then
-				wasBallInsideReach[ball] = true
-				if autoBackShotEnabled then
-					executeBackShotOnce(char, root, bodyParts, ball)
-				elseif autoDefensaEnabled then
-					executeDefensaClearOnce(char, root, head, bodyParts, ball)
-				elseif autoPassEnabled then
-					executeAutoPassOnce(char, root, bodyParts, ball)
-				end
-			end
-		elseif prevInside then
-			wasBallInsideReach[ball] = false
+		if showReachRing and (now - lastRingTick >= 0.05) then
+			lastRingTick = now
+			updateReachRing(root)
+		elseif not showReachRing and reachRingPart then
+			destroyReachRing()
 		end
-	end
 
-	if now - lastTripTick >= 0.7 then
-		for _, plr in ipairs(Players:GetPlayers()) do
-			if plr ~= LocalPlayer and plr.Character then
-				local otherRoot = plr.Character:FindFirstChild("HumanoidRootPart")
-				local otherHum = plr.Character:FindFirstChildOfClass("Humanoid")
-				if otherRoot and otherHum and otherHum.Health > 0 and isBallInsideReach(otherRoot, root.Position, currentReach) then
-					triggerPartTouches(bodyParts, otherRoot)
-					local tripRemote = ReplicatedStorage:FindFirstChild("Trip_Player")
-					if tripRemote and tripRemote:IsA("RemoteEvent") and _G.ShiftLockPaused then
-						lastTripTick = now
-						pcall(function()
-							tripRemote:FireServer(plr.Character)
-						end)
+		if humanoid and (now - lastMoveSync >= 0.35) then
+			lastMoveSync = now
+			pcall(function()
+				if humanoid.WalkSpeed ~= walkSpeedVal then
+					humanoid.WalkSpeed = walkSpeedVal
+				end
+				if humanoid.UseJumpPower then
+					if humanoid.JumpPower ~= jumpPowerVal then
+						humanoid.JumpPower = jumpPowerVal
+					end
+				else
+					local targetH = math.max(1, jumpPowerVal * 0.25)
+					if math.abs(humanoid.JumpHeight - targetH) > 0.05 then
+						humanoid.JumpHeight = targetH
+					end
+				end
+			end)
+		end
+
+		_G.PolotMenuReach = currentReach
+		if not char or not root or #bodyParts == 0 then return end
+
+		local balls = getAllTPSBalls()
+		for _, ball in ipairs(balls) do
+			local inside = isBallInsideReach(ball, root.Position, currentReach)
+			local prevInside = wasBallInsideReach[ball] == true
+
+			if inside then
+				triggerPartTouches(bodyParts, ball)
+				if autoTimingEnabled and playerHasBall(ball, root.Position) then
+					protectBallFromOtherPlayers(ball, bodyParts)
+				end
+				if not prevInside then
+					wasBallInsideReach[ball] = true
+					if autoBackShotEnabled then
+						executeBackShotOnce(char, root, bodyParts, ball)
+					elseif autoDefensaEnabled then
+						executeDefensaClearOnce(char, root, head, bodyParts, ball)
+					elseif autoPassEnabled then
+						executeAutoPassOnce(char, root, bodyParts, ball)
+					end
+				end
+			elseif prevInside then
+				wasBallInsideReach[ball] = false
+			end
+		end
+
+		if now - lastTripTick >= 0.7 then
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if plr ~= LocalPlayer and plr.Character then
+					local otherRoot = plr.Character:FindFirstChild("HumanoidRootPart")
+					local otherHum = plr.Character:FindFirstChildOfClass("Humanoid")
+					if otherRoot and otherHum and otherHum.Health > 0 and isBallInsideReach(otherRoot, root.Position, currentReach) then
+						triggerPartTouches(bodyParts, otherRoot)
+						local tripRemote = ReplicatedStorage:FindFirstChild("Trip_Player")
+						if tripRemote and tripRemote:IsA("RemoteEvent") and _G.ShiftLockPaused then
+							lastTripTick = now
+							pcall(function()
+								tripRemote:FireServer(plr.Character)
+							end)
+						end
 					end
 				end
 			end
 		end
-	end
+	end)
 end)
 
 -- ==================== VISUAL (VERDE MENTA, CELESTE SUAVE Y ANTI-LAG) ====================
@@ -890,14 +904,16 @@ local function refreshPlayersVisual()
 
 	for _, plr in ipairs(Players:GetPlayers()) do
 		if plr ~= LocalPlayer and plr.Character then
-			local hl = Instance.new("Highlight")
-			hl.Name = "PlayerVisual_" .. plr.Name
-			hl.Adornee = plr.Character
-			hl.FillColor = C_MINT
-			hl.OutlineColor = C_TEXT
-			hl.FillTransparency = 0.58
-			hl.OutlineTransparency = 0.25
-			hl.Parent = playersVisualFolder
+			pcall(function()
+				local hl = Instance.new("Highlight")
+				hl.Name = "PlayerVisual_" .. plr.Name
+				hl.Adornee = plr.Character
+				hl.FillColor = C_MINT
+				hl.OutlineColor = C_TEXT
+				hl.FillTransparency = 0.58
+				hl.OutlineTransparency = 0.25
+				hl.Parent = playersVisualFolder
+			end)
 		end
 	end
 end
@@ -907,14 +923,16 @@ local function refreshBallsVisual()
 	if not visualBallsEnabled then return end
 
 	for _, ball in ipairs(getAllTPSBalls()) do
-		local hl = Instance.new("Highlight")
-		hl.Name = "BallVisual"
-		hl.Adornee = ball
-		hl.FillColor = C_CELESTE
-		hl.OutlineColor = C_TEXT
-		hl.FillTransparency = 0.54
-		hl.OutlineTransparency = 0.25
-		hl.Parent = ballsVisualFolder
+		pcall(function()
+			local hl = Instance.new("Highlight")
+			hl.Name = "BallVisual"
+			hl.Adornee = ball
+			hl.FillColor = C_CELESTE
+			hl.OutlineColor = C_TEXT
+			hl.FillTransparency = 0.54
+			hl.OutlineTransparency = 0.25
+			hl.Parent = ballsVisualFolder
+		end)
 	end
 end
 
@@ -993,35 +1011,39 @@ local function applyHideOtherPlayersLag(hide)
 	refreshPlayersVisual()
 end
 
-Players.PlayerAdded:Connect(function(plr)
-	if plr ~= LocalPlayer then
-		plr.CharacterAdded:Connect(function()
-			task.delay(0.2, function()
-				if hideOtherPlayersLagActive then
-					setSingleOtherPlayerHidden(plr, true)
-				end
+pcall(function()
+	Players.PlayerAdded:Connect(function(plr)
+		if plr ~= LocalPlayer then
+			plr.CharacterAdded:Connect(function()
+				task.delay(0.2, function()
+					if hideOtherPlayersLagActive then
+						setSingleOtherPlayerHidden(plr, true)
+					end
+				end)
 			end)
-		end)
-	end
-	if visualPlayersEnabled then
-		task.defer(refreshPlayersVisual)
-	end
-end)
+		end
+		if visualPlayersEnabled then
+			task.defer(refreshPlayersVisual)
+		end
+	end)
 
-Players.PlayerRemoving:Connect(function(plr)
-	hiddenPlayersCache[plr] = nil
-	if visualPlayersEnabled then
-		task.defer(refreshPlayersVisual)
-	end
+	Players.PlayerRemoving:Connect(function(plr)
+		hiddenPlayersCache[plr] = nil
+		if visualPlayersEnabled then
+			task.defer(refreshPlayersVisual)
+		end
+	end)
 end)
 
 for _, plr in ipairs(Players:GetPlayers()) do
 	if plr ~= LocalPlayer then
-		plr.CharacterAdded:Connect(function()
-			task.delay(0.2, function()
-				if hideOtherPlayersLagActive then
-					setSingleOtherPlayerHidden(plr, true)
-				end
+		pcall(function()
+			plr.CharacterAdded:Connect(function()
+				task.delay(0.2, function()
+					if hideOtherPlayersLagActive then
+						setSingleOtherPlayerHidden(plr, true)
+					end
+				end)
 			end)
 		end)
 	end
@@ -1839,12 +1861,14 @@ createActionRow(
 	end
 )
 
-Players.PlayerAdded:Connect(function()
-	if playersScroll.Visible then rebuildPlayersList() end
-end)
-Players.PlayerRemoving:Connect(function()
-	task.defer(function()
+pcall(function()
+	Players.PlayerAdded:Connect(function()
 		if playersScroll.Visible then rebuildPlayersList() end
+	end)
+	Players.PlayerRemoving:Connect(function()
+		task.defer(function()
+			if playersScroll.Visible then rebuildPlayersList() end
+		end)
 	end)
 end)
 
@@ -2133,124 +2157,126 @@ fakeShotActionBtn.InputBegan:Connect(function(input)
 end)
 
 topBar.InputBegan:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType.Touch then
 		draggingMenu = true
 		menuDragOrigin = Vector2.new(input.Position.X, input.Position.Y)
 		menuFrameOrigin = menuFrame.Position
 	end
 end)
 
-UserInputService.InputChanged:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-		local pos = Vector2.new(input.Position.X, input.Position.Y)
+pcall(function()
+	UserInputService.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			local pos = Vector2.new(input.Position.X, input.Position.Y)
 
-		if draggingFloat then
-			local delta = pos - floatDragOrigin
-			if delta.Magnitude > 6 then wasDragged = true end
-			floatButton.Position = UDim2.new(
-				floatButtonOrigin.X.Scale, floatButtonOrigin.X.Offset + delta.X,
-				floatButtonOrigin.Y.Scale, floatButtonOrigin.Y.Offset + delta.Y
-			)
-		end
-
-		if draggingSombrerito then
-			local delta = pos - sombreritoDragOrigin
-			if delta.Magnitude > 6 then sombreritoDragged = true end
-			if not sombreritoLocked then
-				sombreritoPad.Position = UDim2.new(
-					sombreritoPadOrigin.X.Scale, sombreritoPadOrigin.X.Offset + delta.X,
-					sombreritoPadOrigin.Y.Scale, sombreritoPadOrigin.Y.Offset + delta.Y
+			if draggingFloat then
+				local delta = pos - floatDragOrigin
+				if delta.Magnitude > 6 then wasDragged = true end
+				floatButton.Position = UDim2.new(
+					floatButtonOrigin.X.Scale, floatButtonOrigin.X.Offset + delta.X,
+					floatButtonOrigin.Y.Scale, floatButtonOrigin.Y.Offset + delta.Y
 				)
 			end
-		end
 
-		if draggingAutoPass then
-			local delta = pos - autoPassDragOrigin
-			if delta.Magnitude > 6 then autoPassDragged = true end
-			if not autoPassLocked then
-				autoPassPad.Position = UDim2.new(
-					autoPassPadOrigin.X.Scale, autoPassPadOrigin.X.Offset + delta.X,
-					autoPassPadOrigin.Y.Scale, autoPassPadOrigin.Y.Offset + delta.Y
-				)
-			end
-		end
-
-		if draggingAutoTiming then
-			local delta = pos - autoTimingDragOrigin
-			if delta.Magnitude > 6 then autoTimingDragged = true end
-			if not autoTimingLocked then
-				autoTimingPad.Position = UDim2.new(
-					autoTimingPadOrigin.X.Scale, autoTimingPadOrigin.X.Offset + delta.X,
-					autoTimingPadOrigin.Y.Scale, autoTimingPadOrigin.Y.Offset + delta.Y
-				)
-			end
-		end
-
-		if draggingFakeShot then
-			local delta = pos - fakeShotDragOrigin
-			if delta.Magnitude > 6 then fakeShotDragged = true end
-			if not fakeShotLocked then
-				fakeShotPad.Position = UDim2.new(
-					fakeShotPadOrigin.X.Scale, fakeShotPadOrigin.X.Offset + delta.X,
-					fakeShotPadOrigin.Y.Scale, fakeShotPadOrigin.Y.Offset + delta.Y
-				)
-			end
-		end
-
-		if draggingMenu then
-			local delta = pos - menuDragOrigin
-			menuFrame.Position = UDim2.new(
-				menuFrameOrigin.X.Scale, menuFrameOrigin.X.Offset + delta.X,
-				menuFrameOrigin.Y.Scale, menuFrameOrigin.Y.Offset + delta.Y
-			)
-		end
-
-		if activeSliderUpdater then
-			activeSliderUpdater(input.Position.X)
-		end
-	end
-end)
-
-UserInputService.InputEnded:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-		if draggingFloat then
-			draggingFloat = false
-			if not wasDragged then
-				menuFrame.Visible = not menuFrame.Visible
-			end
-		end
-		if draggingSombrerito then
-			draggingSombrerito = false
-			if (not sombreritoDragged or sombreritoLocked) and sombreritoBtnEnabled then
-				executeSombreritoBlast()
-			end
-		end
-		if draggingAutoPass then
-			draggingAutoPass = false
-			if (not autoPassDragged or autoPassLocked) and autoPassPad.Visible then
-				syncAutoPassBtnVisual(not autoPassEnabled)
-				if setAutoPassMenuCheck then
-					setAutoPassMenuCheck(autoPassPad.Visible)
+			if draggingSombrerito then
+				local delta = pos - sombreritoDragOrigin
+				if delta.Magnitude > 6 then sombreritoDragged = true end
+				if not sombreritoLocked then
+					sombreritoPad.Position = UDim2.new(
+						sombreritoPadOrigin.X.Scale, sombreritoPadOrigin.X.Offset + delta.X,
+						sombreritoPadOrigin.Y.Scale, sombreritoPadOrigin.Y.Offset + delta.Y
+					)
 				end
 			end
-		end
-		if draggingAutoTiming then
-			draggingAutoTiming = false
-			if (not autoTimingDragged or autoTimingLocked) and autoTimingPad.Visible then
-				syncAutoTimingBtnVisual(not autoTimingEnabled)
+
+			if draggingAutoPass then
+				local delta = pos - autoPassDragOrigin
+				if delta.Magnitude > 6 then autoPassDragged = true end
+				if not autoPassLocked then
+					autoPassPad.Position = UDim2.new(
+						autoPassPadOrigin.X.Scale, autoPassPadOrigin.X.Offset + delta.X,
+						autoPassPadOrigin.Y.Scale, autoPassPadOrigin.Y.Offset + delta.Y
+					)
+				end
+			end
+
+			if draggingAutoTiming then
+				local delta = pos - autoTimingDragOrigin
+				if delta.Magnitude > 6 then autoTimingDragged = true end
+				if not autoTimingLocked then
+					autoTimingPad.Position = UDim2.new(
+						autoTimingPadOrigin.X.Scale, autoTimingPadOrigin.X.Offset + delta.X,
+						autoTimingPadOrigin.Y.Scale, autoTimingPadOrigin.Y.Offset + delta.Y
+					)
+				end
+			end
+
+			if draggingFakeShot then
+				local delta = pos - fakeShotDragOrigin
+				if delta.Magnitude > 6 then fakeShotDragged = true end
+				if not fakeShotLocked then
+					fakeShotPad.Position = UDim2.new(
+						fakeShotPadOrigin.X.Scale, fakeShotPadOrigin.X.Offset + delta.X,
+						fakeShotPadOrigin.Y.Scale, fakeShotPadOrigin.Y.Offset + delta.Y
+					)
+				end
+			end
+
+			if draggingMenu then
+				local delta = pos - menuDragOrigin
+				menuFrame.Position = UDim2.new(
+					menuFrameOrigin.X.Scale, menuFrameOrigin.X.Offset + delta.X,
+					menuFrameOrigin.Y.Scale, menuFrameOrigin.Y.Offset + delta.Y
+				)
+			end
+
+			if activeSliderUpdater then
+				activeSliderUpdater(input.Position.X)
 			end
 		end
-		if draggingFakeShot then
-			draggingFakeShot = false
-			if fakeShotHolding then
-				releaseFakeShotKick()
-			elseif not fakeShotDragged and fakeShotBtnEnabled then
-				playShootFullAnim(LocalPlayer and LocalPlayer.Character)
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			if draggingFloat then
+				draggingFloat = false
+				if not wasDragged then
+					menuFrame.Visible = not menuFrame.Visible
+				end
 			end
+			if draggingSombrerito then
+				draggingSombrerito = false
+				if (not sombreritoDragged or sombreritoLocked) and sombreritoBtnEnabled then
+					executeSombreritoBlast()
+				end
+			end
+			if draggingAutoPass then
+				draggingAutoPass = false
+				if (not autoPassDragged or autoPassLocked) and autoPassPad.Visible then
+					syncAutoPassBtnVisual(not autoPassEnabled)
+					if setAutoPassMenuCheck then
+						setAutoPassMenuCheck(autoPassPad.Visible)
+					end
+				end
+			end
+			if draggingAutoTiming then
+				draggingAutoTiming = false
+				if (not autoTimingDragged or autoTimingLocked) and autoTimingPad.Visible then
+					syncAutoTimingBtnVisual(not autoTimingEnabled)
+				end
+			end
+			if draggingFakeShot then
+				draggingFakeShot = false
+				if fakeShotHolding then
+					releaseFakeShotKick()
+				elseif not fakeShotDragged and fakeShotBtnEnabled then
+					playShootFullAnim(LocalPlayer and LocalPlayer.Character)
+				end
+			end
+			draggingMenu = false
+			activeSliderUpdater = nil
 		end
-		draggingMenu = false
-		activeSliderUpdater = nil
-	end
+	end)
 end)
 
 -- ==================== INTRO LIGERA DE 3.5 SEGUNDOS ====================
@@ -2321,3 +2347,4 @@ task.spawn(function()
 	pcall(function() introCard:Destroy() end)
 	floatButton.Visible = true
 end)
+ 
