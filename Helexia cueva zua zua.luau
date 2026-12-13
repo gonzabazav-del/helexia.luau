@@ -52,10 +52,12 @@ local hideOtherPlayersLagActive = false
 local autoBackShotEnabled = false
 local autoDefensaEnabled = false
 local autoPassEnabled = false
+local autoTimingEnabled = false
 local sombreritoBtnEnabled = false
 local fakeShotBtnEnabled = false
 local sombreritoLocked = false
 local autoPassLocked = false
+local autoTimingLocked = false
 local fakeShotLocked = false
 local followBallCamEnabled = false
 local fovVal = DEFAULT_FOV
@@ -513,12 +515,28 @@ local function triggerPartTouches(bodyParts, targetPart)
 	end
 end
 
--- ==================== AUTO TIRO ATRAS, AUTO DESPEJE, AUTO PASE Y SOMBRERITO ====================
+-- ==================== AUTO TIRO ATRAS, AUTO DESPEJE, AUTO PASE, AUTO TIMING Y SOMBRERITO ====================
 local wasBallInsideReach = setmetatable({}, { __mode = "k" })
+
+local function playerHasBall(ball, rootPos)
+	if not ball or not rootPos then return false end
+	local ownerVal = ball:FindFirstChild("Owner")
+	if ownerVal and ownerVal:IsA("ObjectValue") then
+		return ownerVal.Value == LocalPlayer
+	end
+	local ownerAttr = ball:GetAttribute("Owner")
+	if ownerAttr ~= nil then
+		return ownerAttr == LocalPlayer.Name or ownerAttr == LocalPlayer.UserId
+	end
+	return (ball.Position - rootPos).Magnitude <= 5.5
+end
 
 local function claimBallOwnership(ball)
 	local ownerVal = ball:FindFirstChild("Owner")
 	if ownerVal and ownerVal:IsA("ObjectValue") and ownerVal.Value ~= LocalPlayer then
+		pcall(function()
+			ownerVal.Value = LocalPlayer
+		end)
 		local changeOwner = ReplicatedStorage:FindFirstChild("ChangeOwner")
 		if changeOwner and changeOwner:IsA("RemoteEvent") then
 			pcall(function()
@@ -526,6 +544,29 @@ local function claimBallOwnership(ball)
 			end)
 		end
 	end
+end
+
+local function protectBallFromOtherPlayers(ball, myBodyParts)
+	if not ball or not ball.Parent or not canFireTouch then return end
+	local ownerVal = ball:FindFirstChild("Owner")
+	if ownerVal and ownerVal:IsA("ObjectValue") then
+		pcall(function()
+			ownerVal.Value = LocalPlayer
+		end)
+	end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer and plr.Character then
+			for _, partName in ipairs(BODY_PART_NAMES) do
+				local otherLimb = plr.Character:FindFirstChild(partName)
+				if otherLimb and otherLimb:IsA("BasePart") then
+					pcall(function()
+						firetouchinterest(otherLimb, ball, 1)
+					end)
+				end
+			end
+		end
+	end
+	triggerPartTouches(myBodyParts, ball)
 end
 
 local function applyControlledShotVelocity(ball, vel, limbName)
@@ -782,6 +823,9 @@ RunService.Heartbeat:Connect(function()
 
 		if inside then
 			triggerPartTouches(bodyParts, ball)
+			if autoTimingEnabled and playerHasBall(ball, root.Position) then
+				protectBallFromOtherPlayers(ball, bodyParts)
+			end
 			if not prevInside then
 				wasBallInsideReach[ball] = true
 				if autoBackShotEnabled then
@@ -1093,6 +1137,16 @@ local autoPassPad, autoPassActionBtn = createActionPadWithLock(
 	function(v) autoPassLocked = v end
 )
 
+local autoTimingPad, autoTimingActionBtn = createActionPadWithLock(
+	screenGui,
+	"AutoTiming",
+	"Auto timing OFF",
+	UDim2.new(0.75, 0, 0.33, 0),
+	C_MINT,
+	function() return autoTimingLocked end,
+	function(v) autoTimingLocked = v end
+)
+
 local fakeShotPad, fakeShotActionBtn = createActionPadWithLock(
 	screenGui,
 	"FakeShot",
@@ -1108,6 +1162,16 @@ local function syncAutoPassBtnVisual(enabled)
 	autoPassActionBtn.Text = enabled and "Auto Pase ON" or "Auto Pase OFF"
 	autoPassPad.BackgroundColor3 = enabled and C_MINT_DARK or C_CARD_ACTIVE
 	local st = autoPassPad:FindFirstChildOfClass("UIStroke")
+	if st then
+		st.Color = enabled and C_MINT or C_BORDER
+	end
+end
+
+local function syncAutoTimingBtnVisual(enabled)
+	autoTimingEnabled = enabled
+	autoTimingActionBtn.Text = enabled and "Auto timing ON" or "Auto timing OFF"
+	autoTimingPad.BackgroundColor3 = enabled and C_MINT_DARK or C_CARD_ACTIVE
+	local st = autoTimingPad:FindFirstChildOfClass("UIStroke")
 	if st then
 		st.Color = enabled and C_MINT or C_BORDER
 	end
@@ -1897,7 +1961,7 @@ createSliderCard(
 -- ==================== 6. JUGABILIDAD ====================
 createCategoryButton("Gameplay", "Jugabilidad")
 local gameplayPage = createSubPage("Gameplay")
-createCategoryHeading(gameplayPage, "Jugabilidad", "Auto pase, tiro atras, auto despeje shoot, sombrerito y tiro falso", 1)
+createCategoryHeading(gameplayPage, "Jugabilidad", "Auto pase, auto timing, tiro atras, despeje, sombrerito y tiro falso", 1)
 
 local _, setAutoPassMenuCheck = createCheckRow(
 	gameplayPage, "Gameplay", 2, "Boton Auto Pase", "Muestra el boton flotante ON/OFF para auto pase",
@@ -1910,8 +1974,19 @@ local _, setAutoPassMenuCheck = createCheckRow(
 	end
 )
 
+local _, setAutoTimingMenuCheck = createCheckRow(
+	gameplayPage, "Gameplay", 3, "Auto timing", "Muestra el boton flotante ON/OFF con candado para proteger el balon en reach",
+	false,
+	function(active)
+		autoTimingPad.Visible = active
+		if not active then
+			syncAutoTimingBtnVisual(false)
+		end
+	end
+)
+
 createCheckRow(
-	gameplayPage, "Gameplay", 3, "Auto tiro atras", "1 tiro raso atras al entrar TPS a la reach",
+	gameplayPage, "Gameplay", 4, "Auto tiro atras", "1 tiro raso atras al entrar TPS a la reach",
 	false,
 	function(active)
 		autoBackShotEnabled = active
@@ -1919,7 +1994,7 @@ createCheckRow(
 )
 
 createCheckRow(
-	gameplayPage, "Gameplay", 4, "Auto despeje", "Despeja con animacion de Shoot al entrar TPS a la reach",
+	gameplayPage, "Gameplay", 5, "Auto despeje", "Despeja con animacion de Shoot al entrar TPS a la reach",
 	false,
 	function(active)
 		autoDefensaEnabled = active
@@ -1927,7 +2002,7 @@ createCheckRow(
 )
 
 createCheckRow(
-	gameplayPage, "Gameplay", 5, "Boton Sombrerito", "Sube el balon a altura R6 + 5 studs en reach y cae",
+	gameplayPage, "Gameplay", 6, "Boton Sombrerito", "Sube el balon a altura R6 + 5 studs en reach y cae",
 	false,
 	function(active)
 		sombreritoBtnEnabled = active
@@ -1936,7 +2011,7 @@ createCheckRow(
 )
 
 createCheckRow(
-	gameplayPage, "Gameplay", 6, "Boton Tiro Falso", "Manten para preparar tiro; suelta para animar Shoot sin patear",
+	gameplayPage, "Gameplay", 7, "Boton Tiro Falso", "Manten para preparar tiro; suelta para animar Shoot sin patear",
 	false,
 	function(active)
 		fakeShotBtnEnabled = active
@@ -1987,6 +2062,11 @@ local autoPassDragged = false
 local autoPassDragOrigin = Vector2.zero
 local autoPassPadOrigin = UDim2.new()
 
+local draggingAutoTiming = false
+local autoTimingDragged = false
+local autoTimingDragOrigin = Vector2.zero
+local autoTimingPadOrigin = UDim2.new()
+
 local draggingFakeShot = false
 local fakeShotDragged = false
 local fakeShotDragOrigin = Vector2.zero
@@ -2020,6 +2100,15 @@ autoPassActionBtn.InputBegan:Connect(function(input)
 		autoPassDragged = false
 		autoPassDragOrigin = Vector2.new(input.Position.X, input.Position.Y)
 		autoPassPadOrigin = autoPassPad.Position
+	end
+end)
+
+autoTimingActionBtn.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		draggingAutoTiming = true
+		autoTimingDragged = false
+		autoTimingDragOrigin = Vector2.new(input.Position.X, input.Position.Y)
+		autoTimingPadOrigin = autoTimingPad.Position
 	end
 end)
 
@@ -2078,6 +2167,17 @@ UserInputService.InputChanged:Connect(function(input)
 			end
 		end
 
+		if draggingAutoTiming then
+			local delta = pos - autoTimingDragOrigin
+			if delta.Magnitude > 6 then autoTimingDragged = true end
+			if not autoTimingLocked then
+				autoTimingPad.Position = UDim2.new(
+					autoTimingPadOrigin.X.Scale, autoTimingPadOrigin.X.Offset + delta.X,
+					autoTimingPadOrigin.Y.Scale, autoTimingPadOrigin.Y.Offset + delta.Y
+				)
+			end
+		end
+
 		if draggingFakeShot then
 			local delta = pos - fakeShotDragOrigin
 			if delta.Magnitude > 6 then fakeShotDragged = true end
@@ -2123,6 +2223,15 @@ UserInputService.InputEnded:Connect(function(input)
 				syncAutoPassBtnVisual(not autoPassEnabled)
 				if setAutoPassMenuCheck then
 					setAutoPassMenuCheck(autoPassPad.Visible)
+				end
+			end
+		end
+		if draggingAutoTiming then
+			draggingAutoTiming = false
+			if (not autoTimingDragged or autoTimingLocked) and autoTimingPad.Visible then
+				syncAutoTimingBtnVisual(not autoTimingEnabled)
+				if setAutoTimingMenuCheck then
+					setAutoTimingMenuCheck(autoTimingPad.Visible)
 				end
 			end
 		end
@@ -2207,3 +2316,4 @@ task.spawn(function()
 	pcall(function() introCard:Destroy() end)
 	floatButton.Visible = true
 end)
+ 
