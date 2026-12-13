@@ -352,6 +352,9 @@ local function scanBallsFast()
 				if isValidTPSBallPart(sub) then
 					idx += 1
 					balls[idx] = sub
+				elseif sub:IsA("BasePart") and isValidTPSBallPart(sub) then
+					idx += 1
+					balls[idx] = sub
 				end
 			end
 		end
@@ -2130,7 +2133,7 @@ fakeShotActionBtn.InputBegan:Connect(function(input)
 end)
 
 topBar.InputBegan:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType.Touch then
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		draggingMenu = true
 		menuDragOrigin = Vector2.new(input.Position.X, input.Position.Y)
 		menuFrameOrigin = menuFrame.Position
@@ -2283,7 +2286,7 @@ introUpdate.TextColor3 = C_MINT
 introUpdate.Font = F_TITLE
 introUpdate.TextSize = 12
 introUpdate.ZIndex = 51
-introTitle.Parent = introCard
+introUpdate.Parent = introCard
 
 local introDesc = Instance.new("TextLabel")
 introDesc.Size = UDim2.new(1, -18, 0, 15)
