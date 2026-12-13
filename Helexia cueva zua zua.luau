@@ -16,14 +16,16 @@ local function getSafeGuiParent()
 		return gh
 	end
 
-	local okCG = pcall(function()
+	local okCG, cg = pcall(function()
+		if not CoreGui then return nil end
 		local f = Instance.new("Folder")
 		f.Name = "DeltaGuiTest"
 		f.Parent = CoreGui
 		f:Destroy()
-	end)
-	if okCG and CoreGui then
 		return CoreGui
+	end)
+	if okCG and cg then
+		return cg
 	end
 
 	if LocalPlayer then
@@ -252,15 +254,17 @@ local function playShootFullAnim(char)
 	local hip = torso and torso:FindFirstChild("Right Hip")
 	if hip and hip:IsA("Motor6D") then
 		local origC0 = hip.C0
-		hip.C0 = origC0 * CFrame.Angles(-1.0, 0, 0.22)
+		pcall(function()
+			hip.C0 = origC0 * CFrame.Angles(-1.0, 0, 0.22)
+		end)
 		task.delay(0.08, function()
 			if hip.Parent then
-				hip.C0 = origC0 * CFrame.Angles(0.85, 0, -0.18)
+				pcall(function() hip.C0 = origC0 * CFrame.Angles(0.85, 0, -0.18) end)
 			end
 		end)
 		task.delay(0.18, function()
 			if hip.Parent then
-				hip.C0 = origC0
+				pcall(function() hip.C0 = origC0 end)
 			end
 		end)
 	end
@@ -348,9 +352,6 @@ local function scanBallsFast()
 				if isValidTPSBallPart(sub) then
 					idx += 1
 					balls[idx] = sub
-				elseif sub:IsA("BasePart") and isValidTPSBallPart(sub) then
-					idx += 1
-					balls[idx] = sub
 				end
 			end
 		end
@@ -423,7 +424,7 @@ local reachRingPart = nil
 
 local function destroyReachRing()
 	if reachRingPart and reachRingPart.Parent then
-		reachRingPart:Destroy()
+		pcall(function() reachRingPart:Destroy() end)
 	end
 	reachRingPart = nil
 end
@@ -519,7 +520,7 @@ end
 local wasBallInsideReach = setmetatable({}, { __mode = "k" })
 
 local function playerHasBall(ball, rootPos)
-	if not ball or not rootPos then return false end
+	if not ball or not rootPos or not LocalPlayer then return false end
 	local ownerVal = ball:FindFirstChild("Owner")
 	if ownerVal and ownerVal:IsA("ObjectValue") then
 		return ownerVal.Value == LocalPlayer
@@ -532,6 +533,7 @@ local function playerHasBall(ball, rootPos)
 end
 
 local function claimBallOwnership(ball)
+	if not ball or not LocalPlayer then return end
 	local ownerVal = ball:FindFirstChild("Owner")
 	if ownerVal and ownerVal:IsA("ObjectValue") and ownerVal.Value ~= LocalPlayer then
 		pcall(function()
@@ -547,29 +549,32 @@ local function claimBallOwnership(ball)
 end
 
 local function protectBallFromOtherPlayers(ball, myBodyParts)
-	if not ball or not ball.Parent or not canFireTouch then return end
+	if not ball or not ball.Parent or not LocalPlayer then return end
 	local ownerVal = ball:FindFirstChild("Owner")
 	if ownerVal and ownerVal:IsA("ObjectValue") then
 		pcall(function()
 			ownerVal.Value = LocalPlayer
 		end)
 	end
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= LocalPlayer and plr.Character then
-			for _, partName in ipairs(BODY_PART_NAMES) do
-				local otherLimb = plr.Character:FindFirstChild(partName)
-				if otherLimb and otherLimb:IsA("BasePart") then
-					pcall(function()
-						firetouchinterest(otherLimb, ball, 1)
-					end)
+	if canFireTouch then
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= LocalPlayer and plr.Character then
+				for _, partName in ipairs(BODY_PART_NAMES) do
+					local otherLimb = plr.Character:FindFirstChild(partName)
+					if otherLimb and otherLimb:IsA("BasePart") then
+						pcall(function()
+							firetouchinterest(otherLimb, ball, 1)
+						end)
+					end
 				end
 			end
 		end
+		triggerPartTouches(myBodyParts, ball)
 	end
-	triggerPartTouches(myBodyParts, ball)
 end
 
 local function applyControlledShotVelocity(ball, vel, limbName)
+	if not ball or not ball.Parent then return end
 	local tm = getGameModules()
 	pcall(function()
 		if not ball.Anchored then
@@ -872,7 +877,7 @@ ballsVisualFolder.Parent = workspace:FindFirstChildOfClass("Camera") or workspac
 
 local function clearFolder(folder)
 	for _, child in ipairs(folder:GetChildren()) do
-		child:Destroy()
+		pcall(function() child:Destroy() end)
 	end
 end
 
@@ -1041,7 +1046,7 @@ end
 local function createActionPadWithLock(parentGui, namePrefix, titleText, initialPos, accentColor, isLockedGetter, setLockedSetter)
 	local padFrame = Instance.new("Frame")
 	padFrame.Name = namePrefix .. "Pad"
-	padFrame.Size = UDim2.fromOffset(118, 42)
+	padFrame.Size = UDim2.fromOffset(124, 42)
 	padFrame.Position = initialPos
 	padFrame.BackgroundColor3 = C_CARD_ACTIVE
 	padFrame.BorderSizePixel = 0
@@ -1776,14 +1781,16 @@ local function teleportToPlayer(targetPlayer)
 	local targetChar = targetPlayer and targetPlayer.Character
 	local targetRoot = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
 	if myRoot and targetRoot then
-		myRoot.CFrame = targetRoot.CFrame * CFrame.new(0, 0, 3)
+		pcall(function()
+			myRoot.CFrame = targetRoot.CFrame * CFrame.new(0, 0, 3)
+		end)
 	end
 end
 
 local function rebuildPlayersList()
 	for _, child in ipairs(playersScroll:GetChildren()) do
 		if child:IsA("TextButton") or child:IsA("TextLabel") then
-			child:Destroy()
+			pcall(function() child:Destroy() end)
 		end
 	end
 	local count = 0
@@ -1974,14 +1981,12 @@ local _, setAutoPassMenuCheck = createCheckRow(
 	end
 )
 
-local _, setAutoTimingMenuCheck = createCheckRow(
+createCheckRow(
 	gameplayPage, "Gameplay", 3, "Auto timing", "Muestra el boton flotante ON/OFF con candado para proteger el balon en reach",
 	false,
 	function(active)
 		autoTimingPad.Visible = active
-		if not active then
-			syncAutoTimingBtnVisual(false)
-		end
+		syncAutoTimingBtnVisual(active)
 	end
 )
 
@@ -2125,7 +2130,7 @@ fakeShotActionBtn.InputBegan:Connect(function(input)
 end)
 
 topBar.InputBegan:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType.Touch then
 		draggingMenu = true
 		menuDragOrigin = Vector2.new(input.Position.X, input.Position.Y)
 		menuFrameOrigin = menuFrame.Position
@@ -2230,9 +2235,6 @@ UserInputService.InputEnded:Connect(function(input)
 			draggingAutoTiming = false
 			if (not autoTimingDragged or autoTimingLocked) and autoTimingPad.Visible then
 				syncAutoTimingBtnVisual(not autoTimingEnabled)
-				if setAutoTimingMenuCheck then
-					setAutoTimingMenuCheck(autoTimingPad.Visible)
-				end
 			end
 		end
 		if draggingFakeShot then
@@ -2281,7 +2283,7 @@ introUpdate.TextColor3 = C_MINT
 introUpdate.Font = F_TITLE
 introUpdate.TextSize = 12
 introUpdate.ZIndex = 51
-introUpdate.Parent = introCard
+introTitle.Parent = introCard
 
 local introDesc = Instance.new("TextLabel")
 introDesc.Size = UDim2.new(1, -18, 0, 15)
@@ -2316,4 +2318,3 @@ task.spawn(function()
 	pcall(function() introCard:Destroy() end)
 	floatButton.Visible = true
 end)
- 
